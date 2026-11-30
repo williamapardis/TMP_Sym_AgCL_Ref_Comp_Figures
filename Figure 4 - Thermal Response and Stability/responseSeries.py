@@ -6,11 +6,53 @@ from scipy import stats
 with open("all_window_pulse_metrics.json", "r", encoding="utf-8") as f:
   data = json.load(f)
 
+# --- MANUAL CONFIGURATION ---
+# 1. Window visibility toggle (set to False to hide Win 3 / 28hr)
+SHOW_WIN_3 = False
+
+# 2. Y-Axis limits: Set Y_LIM to a (ymin, ymax) tuple to override per-target limits, or None to use Y_LIM_PER_TARGET.
+Y_LIM = None
+
+Y_LIM_PER_TARGET = {
+    1.0: (0.0, 6.0),
+    5.0: (9.0, 15.0),
+    10.0: (19.0, 25.0),
+}
+
+# Optional: Manual y-axis tick spacing (e.g., 1.0). Set to None for auto.
+Y_TICK_STEP = None
+
+# 3. Reference slope triangle settings
+SHOW_SLOPE_TRIANGLES = True
+TRIANGLE_X_RANGE = (
+    26.0,
+    34.0,
+)  # Horizontal span (x_start, x_end) in °C for the triangle base
+TRIANGLE_Y_ANCHOR = {
+    1.0: 5.0,  # Top-left starting y-level (mV) so negative slope drops downward cleanly
+    5.0: 14.0,
+    10.0: 24.0,
+}
+# ----------------------------
+
 targets = [1.0, 5.0, 10.0]
-windows = ["1", "2", "3"]
+ref_slopes = {
+    1.0: -0.0323,
+    5.0: -0.1615,
+    10.0: -0.323,
+}
+
+# Filter active windows and center x-offsets based on visibility
+if SHOW_WIN_3:
+  windows = ["1", "2", "3"]
+  offsets = {"1": -0.25, "2": 0.0, "3": 0.25}
+else:
+  windows = ["1", "2"]
+  offsets = {"1": -0.15, "2": 0.15}
+
+window_labels = {"1": "0hr", "2": "19hr", "3": "28hr"}
 colors = {"1": "#1f77b4", "2": "#ff7f0e", "3": "#2ca02c"}
 markers = {"1": "o", "2": "s", "3": "^"}
-offsets = {"1": -0.25, "2": 0.0, "3": 0.25}
 
 plt.style.use("seaborn-v0_8-whitegrid")
 fig, axes = plt.subplots(
@@ -35,7 +77,8 @@ for ax, target in zip(axes, targets):
 
     sign = "+" if intercept >= 0 else "-"
     eq_label = (
-        f"Win {w}: y = {slope:.4f}x {sign} {abs(intercept):.3f} ($R^2$={r2:.3f})"
+        f"{window_labels[w]}: y = {slope:.4f}x {sign} {abs(intercept):.3f}"
+        f" ($R^2$={r2:.3f})"
     )
 
     # Error bars at data points (±1 SD)
@@ -78,6 +121,60 @@ for ax, target in zip(axes, targets):
         zorder=3,
     )
 
+  # Apply manual y-axis settings before drawing triangles
+  if Y_LIM is not None:
+    ax.set_ylim(Y_LIM)
+  elif target in Y_LIM_PER_TARGET:
+    ax.set_ylim(Y_LIM_PER_TARGET[target])
+
+  if Y_TICK_STEP is not None:
+    ymin, ymax = ax.get_ylim()
+    ax.set_yticks(np.arange(ymin, ymax + Y_TICK_STEP * 0.5, Y_TICK_STEP))
+
+  # Draw reference slope triangle (top-left -> top-right -> bottom-right -> top-left)
+  if SHOW_SLOPE_TRIANGLES and target in ref_slopes:
+    m_ref = ref_slopes[target]
+    x0, x1 = TRIANGLE_X_RANGE
+    y0 = TRIANGLE_Y_ANCHOR[target]
+    y1 = y0 + m_ref * (x1 - x0)
+
+    tri_x = [x0, x1, x1, x0]
+    tri_y = [y0, y0, y1, y0]
+
+    ax.plot(
+        tri_x,
+        tri_y,
+        color="#333333",
+        linewidth=1.3,
+        linestyle="-",
+        zorder=5,
+    )
+    ax.fill(tri_x, tri_y, color="#333333", alpha=0.07, zorder=2)
+
+    ymin, ymax = ax.get_ylim()
+    label_offset = (ymax - ymin) * 0.025
+    text_y = y0 + label_offset if m_ref < 0 else y0 - label_offset
+    v_align = "bottom" if m_ref < 0 else "top"
+
+    slope_str = f"{m_ref:g}"
+    ax.text(
+        (x0 + x1) / 2,
+        text_y,
+        f"Ref. slope: {slope_str} mV/$^\\circ\\mathrm{{C}}$",
+        ha="center",
+        va=v_align,
+        fontsize=8.5,
+        fontweight="bold",
+        color="#333333",
+        bbox=dict(
+            boxstyle="round,pad=0.2",
+            facecolor="white",
+            edgecolor="none",
+            alpha=0.75,
+        ),
+        zorder=6,
+    )
+
   ax.set_title(
       f"$\\Delta T_{{target}} = {int(target)}\\ ^\\circ\\mathrm{{C}}$",
       fontsize=12,
@@ -92,13 +189,14 @@ for ax, target in zip(axes, targets):
   ax.tick_params(labelsize=9.5)
   ax.grid(True, linestyle=":", alpha=0.6)
 
+  # Legend placed inside the bottom-left corner of each subplot
   ax.legend(
-      loc="upper center",
-      bbox_to_anchor=(0.5, -0.16),
+      loc="lower left",
       ncol=1,
-      fontsize=8.5,
+      fontsize=8.0,
       frameon=True,
       facecolor="white",
+      framealpha=0.9,
       edgecolor="lightgray",
   )
 
