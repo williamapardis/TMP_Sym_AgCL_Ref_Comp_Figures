@@ -7,8 +7,9 @@ with open("all_window_pulse_metrics.json", "r", encoding="utf-8") as f:
   data = json.load(f)
 
 # --- MANUAL CONFIGURATION ---
-# 1. Window visibility toggle (set to False to hide Win 3 / 28hr)
-SHOW_WIN_3 = False
+# 1. Window visibility toggles
+SHOW_WIN_2 = False  # Set to False to hide Win 2 / 19hr
+SHOW_WIN_3 = False  # Set to False to hide Win 3 / 28hr
 
 # 2. Y-Axis limits: Set Y_LIM to a (ymin, ymax) tuple to override per-target limits, or None to use Y_LIM_PER_TARGET.
 Y_LIM = None
@@ -42,13 +43,16 @@ ref_slopes = {
     10.0: -0.323,
 }
 
-# Filter active windows and center x-offsets based on visibility
+# Filter active windows and center x-offsets dynamically based on visibility
+windows = ["1"]
+if SHOW_WIN_2:
+  windows.append("2")
 if SHOW_WIN_3:
-  windows = ["1", "2", "3"]
-  offsets = {"1": -0.25, "2": 0.0, "3": 0.25}
-else:
-  windows = ["1", "2"]
-  offsets = {"1": -0.15, "2": 0.15}
+  windows.append("3")
+
+offset_step = 0.25 if len(windows) >= 3 else 0.15
+center_idx = (len(windows) - 1) / 2.0
+offsets = {w: (i - center_idx) * offset_step for i, w in enumerate(windows)}
 
 window_labels = {"1": "0hr", "2": "19hr", "3": "28hr"}
 colors = {"1": "#1f77b4", "2": "#ff7f0e", "3": "#2ca02c"}

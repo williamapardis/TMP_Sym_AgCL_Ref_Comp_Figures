@@ -97,6 +97,50 @@ SERIES_STYLES: Dict[str, dict] = {
     },
 }
 
+# ==========================================
+# Figure 1, Subplot 2 (Right) Manual Text Label Controls
+# ==========================================
+# Axis and title text for Figure 1, Subplot 2
+FIG1_SUBPLOT2_TITLE = "Thermoelectric Potential vs. Chloride Activity"
+FIG1_SUBPLOT2_XLABEL = r"$\log_{10}(a_{\mathrm{Cl}^-})$"
+FIG1_SUBPLOT2_YLABEL = r"$\Delta E$ [mV]"
+
+# Manual text strings for each series on Subplot 2.
+# Set a value to None to fall back to SERIES_STYLES[key]["label"].
+FIG1_SUBPLOT2_SERIES_LABELS: Dict[str, Optional[str]] = {
+    "1C": r"$\Delta T \approx 1\,^\circ\mathrm{C}$",
+    "5C": r"$\Delta T \approx 5\,^\circ\mathrm{C}$",
+    "10C": r"$\Delta T \approx 10\,^\circ\mathrm{C}$",
+}
+
+# Coordinate system for FIG1_SUBPLOT2_LABEL_POSITIONS:
+# - "data": (x, y) in plot data units -> (log10(a_Cl-), Delta E [mV])
+# - "axes": (x, y) in normalized axes fraction -> (0.0 to 1.0, 0.0 to 1.0)
+FIG1_SUBPLOT2_LABEL_COORD_SYSTEM = "data"
+
+# Manual (x, y) coordinates for each series label.
+# Set a series to None to use the automatic stacked layout below.
+FIG1_SUBPLOT2_LABEL_POSITIONS: Dict[str, Optional[Tuple[float, float]]] = {
+    "1C": (-1.8,2),   # e.g., (-1.0, 2.5) in "data" mode, or (0.95, 0.88) in "axes" mode
+    "5C": (-1.6,6),   # e.g., (-1.0, 10.0) in "data" mode
+    "10C": (-1.4,9.5),  # e.g., (-1.0, 19.5) in "data" mode
+}
+
+# Optional text rotation angle [degrees] per series (0.0 = horizontal)
+FIG1_SUBPLOT2_LABEL_ROTATIONS: Dict[str, float] = {
+    "1C": 0.0,
+    "5C": 0.0,
+    "10C": 0.0,
+}
+
+# Fallback stacked layout settings (in axes coordinates, used when a position above is None)
+FIG1_SUBPLOT2_STACK_X = 0.97
+FIG1_SUBPLOT2_STACK_Y_START = 0.90
+FIG1_SUBPLOT2_STACK_SPACING = 0.062
+FIG1_SUBPLOT2_LABEL_FONTSIZE = 10.5
+FIG1_SUBPLOT2_LABEL_HA = "right"   # "left", "center", or "right"
+FIG1_SUBPLOT2_LABEL_VA = "center"  # "top", "center", or "bottom"
+
 
 def get_step_avg_window(step_id: int) -> Tuple[float, float]:
     """
@@ -976,14 +1020,10 @@ def generate_merged_figures(
         intercept_errs.append(intercept_se)
         series_markers.append(marker)
 
-        sign_str = "+" if intercept >= 0 else "-"
-        eq_str = (
-            f"{base_label}: $\\Delta\\ E = {slope:.2f}"
-            + r"\ \log_{10}(a_{\mathrm{Cl}^-})"
-            + f"{sign_str} {abs(intercept):.2f}$  "
-            f"($R^2 = {r2:.3f}$)"
-        )
-        fit_annotations.append((fit_color, eq_str))
+        # Use manual label override if provided; otherwise fall back to SERIES_STYLES
+        custom_text = FIG1_SUBPLOT2_SERIES_LABELS.get(series_key)
+        eq_str = custom_text if custom_text is not None else base_label
+        fit_annotations.append((series_key, fit_color, eq_str))
 
         x_plot = x + (idx - (n_series - 1) / 2.0) * jitter_step
 
@@ -1063,32 +1103,41 @@ def generate_merged_figures(
             zorder=3,
         )
 
+    # Display Manual / Stacked Series Text Labels on Figure 1, Subplot 2
+    coord_mode = FIG1_SUBPLOT2_LABEL_COORD_SYSTEM.strip().lower()
+    if coord_mode not in ("data", "axes"):
+        raise ValueError(
+            f"FIG1_SUBPLOT2_LABEL_COORD_SYSTEM must be 'data' or 'axes', got '{FIG1_SUBPLOT2_LABEL_COORD_SYSTEM}'"
+        )
 
-    # Display Linear Fit Equations & R^2 Labels in Upper Right of Right Subplot
-    box_x, box_y_start = 0.97, 0.96
-    line_spacing = 0.062
-    ax_main.text(
-        box_x,
-        box_y_start + 0.01,
-        r"$\Delta\ E = -\Delta T\ \frac{2.303\ R}{F}\ \log_{10}(a_{\mathrm{Cl}^-}) + E^{\circ}(\Delta\ T)$:",
-        transform=ax_main.transAxes,
-        fontsize=10.5,
-        fontweight="bold",
-        color="#111827",
-        va="top",
-        ha="right",
-    )
-    for idx, (fit_color, eq_text) in enumerate(fit_annotations):
+    stack_idx = 0
+    for series_key, fit_color, eq_text in fit_annotations:
+        manual_pos = FIG1_SUBPLOT2_LABEL_POSITIONS.get(series_key)
+        rotation = FIG1_SUBPLOT2_LABEL_ROTATIONS.get(series_key, 0.0)
+
+        if manual_pos is not None:
+            pos_x, pos_y = manual_pos
+            text_transform = ax_main.transData if coord_mode == "data" else ax_main.transAxes
+            va_align = FIG1_SUBPLOT2_LABEL_VA
+        else:
+            pos_x = FIG1_SUBPLOT2_STACK_X
+            pos_y = FIG1_SUBPLOT2_STACK_Y_START - stack_idx * FIG1_SUBPLOT2_STACK_SPACING
+            text_transform = ax_main.transAxes
+            va_align = "top"
+            stack_idx += 1
+
         ax_main.text(
-            box_x,
-            box_y_start - (idx + 1) * line_spacing,
+            pos_x,
+            pos_y,
             eq_text,
-            transform=ax_main.transAxes,
-            fontsize=10.5,
+            transform=text_transform,
+            fontsize=FIG1_SUBPLOT2_LABEL_FONTSIZE,
             fontweight="bold",
             color=fit_color,
-            va="top",
-            ha="right",
+            va=va_align,
+            ha=FIG1_SUBPLOT2_LABEL_HA,
+            rotation=rotation,
+            zorder=6,
         )
 
     # ==========================================
@@ -1123,7 +1172,7 @@ def generate_merged_figures(
     )
 
     ax_main.set_xlabel(
-        r"$\log_{10}(a_{\mathrm{Cl}^-})$",
+        FIG1_SUBPLOT2_XLABEL,
         fontsize=13,
         fontweight="bold",
         color="#111827",
@@ -1381,8 +1430,8 @@ if __name__ == "__main__":
         step_std_devs=step_std_devs,
         output_path=OUTPUT_DELTA_E_PNG,
         mode="delta_e",
-        title="Thermoelectric Potential vs. Chloride Activity",
-        y_label=r"$\Delta E$ [mV]",
+        title=FIG1_SUBPLOT2_TITLE,
+        y_label=FIG1_SUBPLOT2_YLABEL,
         res_y_label=r"Thermo Residual [mV]",
         int_y_label=r"Intercept $E^{\circ}(\Delta T)$ [mV]",
         y_fmt=DELTA_E_Y_FMT,
